@@ -98,6 +98,6 @@ The change was tested in an approximately 20-minute session while the app report
 **Thermal behavior in this fork:** the app-level guard uses battery temperature only. Device firmware and Android may still enforce their own independent thermal protections.
 
 
-## Hand gesture diagnostic (v1.29)
+## Hand gesture diagnostic (v1.30)
 
-The `test/hand-gestures` branch adds a diagnostic label for five static hand poses: open palm, fist, index point, peace sign, and thumbs-up. Recognition is stabilized across four consecutive detections and does not issue commands or modify pinch handling.
+The `test/hand-gestures` branch recognizes four static poses: open palm, fist, thumbs-up, and thumbs-down. Recognition is stabilized across four consecutive detections and does not issue commands or modify pinch handling.
