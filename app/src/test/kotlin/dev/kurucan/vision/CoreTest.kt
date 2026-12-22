@@ -93,13 +93,13 @@ class CoreTest {
         }
     }
 
-    @Test fun thermalLevelsHaveHysteresis() {
-        assertEquals(Level.COOL, ThermalGuard.classify(0, 38f, Level.COOL))
-        assertEquals(Level.WARM, ThermalGuard.classify(0, 39f, Level.COOL))
-        assertEquals(Level.WARM, ThermalGuard.classify(0, 38f, Level.WARM))
-        assertEquals(Level.COOL, ThermalGuard.classify(0, 37f, Level.WARM))
-        assertEquals(Level.HOT, ThermalGuard.classify(3, 30f, Level.COOL))
-        assertEquals(Level.CRITICAL, ThermalGuard.classify(0, 47f, Level.HOT))
+    @Test fun thermalLevelsUseBatteryTemperatureOnlyAndHaveHysteresis() {
+        assertEquals(Level.COOL, ThermalGuard.classify(38f, Level.COOL))
+        assertEquals(Level.WARM, ThermalGuard.classify(39f, Level.COOL))
+        assertEquals(Level.WARM, ThermalGuard.classify(38f, Level.WARM))
+        assertEquals(Level.COOL, ThermalGuard.classify(37f, Level.WARM))
+        assertEquals(Level.HOT, ThermalGuard.classify(43f, Level.WARM))
+        assertEquals(Level.CRITICAL, ThermalGuard.classify(47f, Level.HOT))
     }
 
     @Test fun homeGridIsHoneycomb() {
