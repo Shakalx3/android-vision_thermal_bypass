@@ -101,3 +101,8 @@ The change was tested in an approximately 20-minute session while the app report
 ## Hand gesture diagnostic (v1.30)
 
 The `test/hand-gestures` branch recognizes four static poses: open palm, fist, thumbs-up, and thumbs-down. Recognition is stabilized across four consecutive detections and does not issue commands or modify pinch handling.
+
+
+## Hand skeleton occlusion (v1.31)
+
+The hand skeleton overlay now hides a finger branch when its landmarks leave the camera frame or the tracked MCP-to-tip span collapses into the palm. This is a conservative visual-only heuristic: it does not change raw MediaPipe landmarks, gesture recognition, or pinch detection. It does not claim to infer every in-frame self-occlusion.
