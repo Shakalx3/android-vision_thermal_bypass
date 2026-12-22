@@ -2,6 +2,7 @@ package dev.kurucan.vision
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
@@ -263,8 +264,46 @@ class CameraFeed(
         val palm = when (label) { "Left" -> turn; "Right" -> -turn; else -> 0f }
         lastPalm = palm
         stats(gap)
+        drawHandSkeleton(hand)
         logLandmarks(hand, world)
         pinch.update(tips, gap, real / seen.coerceAtLeast(0.01f), palm)
+    }
+
+
+    /** Draw the full MediaPipe 21-landmark hand skeleton over the live camera frame. */
+    private fun drawHandSkeleton(hand: List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>) {
+        synchronized(lock) {
+            val bitmap = frame ?: return
+            val canvas = Canvas(bitmap)
+            val scale = minOf(bitmap.width, bitmap.height).toFloat()
+            val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = (scale * 0.008f).coerceAtLeast(2f)
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+            val colors = intArrayOf(Color.WHITE, Color.YELLOW, Color.CYAN, Color.GREEN, Color.MAGENTA)
+            for ((a, b, finger) in HAND_CONNECTIONS) {
+                line.color = colors[finger]
+                canvas.drawLine(
+                    hand[a].x() * bitmap.width, hand[a].y() * bitmap.height,
+                    hand[b].x() * bitmap.width, hand[b].y() * bitmap.height, line,
+                )
+            }
+            val radius = (scale * 0.012f).coerceAtLeast(3f)
+            for (i in hand.indices) {
+                val finger = when (i) {
+                    in 1..4 -> 1
+                    in 5..8 -> 2
+                    in 9..12 -> 3
+                    in 13..16 -> 4
+                    else -> 0
+                }
+                dot.color = colors[finger]
+                canvas.drawCircle(hand[i].x() * bitmap.width, hand[i].y() * bitmap.height, radius, dot)
+            }
+        }
     }
 
     /** Diagnostic build: log all 21 normalized image and world landmarks once per second. */
@@ -314,5 +353,13 @@ class CameraFeed(
         const val DETECT_H = 480
         val TIPS = intArrayOf(4, 8, 12, 16, 20)
         val PALM = listOf(0 to 5, 0 to 17, 5 to 17, 0 to 9)
+        val HAND_CONNECTIONS = listOf(
+            Triple(0, 1, 1), Triple(1, 2, 1), Triple(2, 3, 1), Triple(3, 4, 1),
+            Triple(0, 5, 2), Triple(5, 6, 2), Triple(6, 7, 2), Triple(7, 8, 2),
+            Triple(0, 9, 3), Triple(9, 10, 3), Triple(10, 11, 3), Triple(11, 12, 3),
+            Triple(0, 13, 4), Triple(13, 14, 4), Triple(14, 15, 4), Triple(15, 16, 4),
+            Triple(0, 17, 0), Triple(17, 18, 0), Triple(18, 19, 0), Triple(19, 20, 0),
+            Triple(5, 9, 2), Triple(9, 13, 3), Triple(13, 17, 4),
+        )
     }
 }
