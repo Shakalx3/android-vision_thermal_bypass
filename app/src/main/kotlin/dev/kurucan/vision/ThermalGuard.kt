@@ -5,42 +5,51 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
-import android.os.PowerManager
 
-/** As the phone heats up, first reduces load, then closes VR on its own at dangerous levels. */
+/**
+ * Battery-only thermal protection.
+ *
+ * The app deliberately ignores PowerManager thermal status and CPU/GPU thermal zones:
+ * all level transitions are calculated exclusively from ACTION_BATTERY_CHANGED.
+ */
 class ThermalGuard(private val context: Context, private val onChange: (Level) -> Unit) {
     enum class Level { COOL, WARM, HOT, CRITICAL }
 
-    private val power = context.getSystemService(PowerManager::class.java)
-    private var status = PowerManager.THERMAL_STATUS_NONE
-
     @Volatile var batteryTemp = 0f; private set
     @Volatile var batteryPercent = -1; private set
-    var level = Level.COOL; private set
+    @Volatile var level = Level.COOL; private set
 
-    private val listener = PowerManager.OnThermalStatusChangedListener { status = it; evaluate() }
+    private var started = false
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent) = readBattery(i)
     }
 
     fun start() {
-        power.addThermalStatusListener(context.mainExecutor, listener)
+        if (started) return
+        started = true
+        // ACTION_BATTERY_CHANGED is sticky, so registerReceiver also supplies the current reading.
         context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let(::readBattery)
     }
 
     fun stop() {
-        power.removeThermalStatusListener(listener)
-        context.unregisterReceiver(receiver)
+        if (!started) return
+        started = false
+        runCatching { context.unregisterReceiver(receiver) }
     }
 
     private fun readBattery(i: Intent) {
-        batteryTemp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f
-        batteryPercent = i.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        val rawTemperature = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
+        // Android reports battery temperature in tenths of a degree Celsius.
+        batteryTemp = if (rawTemperature > 0) rawTemperature / 10f else 0f
+        val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        val levelNow = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        batteryPercent = if (levelNow >= 0) (levelNow * 100 / scale).coerceIn(0, 100) else -1
         evaluate()
     }
 
     private fun evaluate() {
-        val next = classify(status, batteryTemp, level)
+        val next = classify(batteryTemp, level)
         if (next != level) {
             level = next
             onChange(next)
@@ -48,13 +57,18 @@ class ThermalGuard(private val context: Context, private val onChange: (Level) -
     }
 
     companion object {
-        /** [current] is for hysteresis: a level doesn't drop until 1.5 degrees below its threshold. */
-        fun classify(status: Int, temp: Float, current: Level): Level {
-            fun over(limit: Float, l: Level) = temp >= if (current >= l) limit - 1.5f else limit
+        /**
+         * Battery temperature thresholds in °C.
+         * [current] provides 1.5 °C hysteresis when cooling down.
+         */
+        fun classify(temp: Float, current: Level): Level {
+            fun over(limit: Float, target: Level) =
+                temp >= if (current >= target) limit - 1.5f else limit
+
             return when {
-                status >= PowerManager.THERMAL_STATUS_CRITICAL || over(47f, Level.CRITICAL) -> Level.CRITICAL
-                status >= PowerManager.THERMAL_STATUS_SEVERE || over(43f, Level.HOT) -> Level.HOT
-                status >= PowerManager.THERMAL_STATUS_MODERATE || over(39f, Level.WARM) -> Level.WARM
+                over(47f, Level.CRITICAL) -> Level.CRITICAL
+                over(43f, Level.HOT) -> Level.HOT
+                over(39f, Level.WARM) -> Level.WARM
                 else -> Level.COOL
             }
         }
