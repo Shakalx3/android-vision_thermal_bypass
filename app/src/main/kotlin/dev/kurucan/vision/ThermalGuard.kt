@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.Handler
+import android.os.Looper
 
 /**
  * Battery-only thermal protection.
@@ -20,9 +22,19 @@ class ThermalGuard(private val context: Context, private val onChange: (Level) -
     @Volatile var level = Level.COOL; private set
 
     private var started = false
+    private val handler = Handler(Looper.getMainLooper())
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent) = readBattery(i)
+    }
+
+    // Re-read Android's latest sticky battery snapshot every 30 seconds as a fallback.
+    private val pollBattery = object : Runnable {
+        override fun run() {
+            if (!started) return
+            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let(::readBattery)
+            handler.postDelayed(this, POLL_INTERVAL_MS)
+        }
     }
 
     fun start() {
@@ -30,11 +42,14 @@ class ThermalGuard(private val context: Context, private val onChange: (Level) -
         started = true
         // ACTION_BATTERY_CHANGED is sticky, so registerReceiver also supplies the current reading.
         context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let(::readBattery)
+        handler.removeCallbacks(pollBattery)
+        handler.postDelayed(pollBattery, POLL_INTERVAL_MS)
     }
 
     fun stop() {
         if (!started) return
         started = false
+        handler.removeCallbacks(pollBattery)
         runCatching { context.unregisterReceiver(receiver) }
     }
 
@@ -57,6 +72,8 @@ class ThermalGuard(private val context: Context, private val onChange: (Level) -
     }
 
     companion object {
+        private const val POLL_INTERVAL_MS = 30_000L
+
         /**
          * Battery temperature thresholds in °C.
          * [current] provides 1.5 °C hysteresis when cooling down.
