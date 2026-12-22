@@ -56,12 +56,19 @@ class HandGestureRecognizer {
         ).coerceAtLeast(1e-4f)
         // Image Y grows downward: a thumb tip above its base is thumbs-up.
         val thumbVertical = (image[2].y() - image[4].y()) / palmScale
+        // A real thumbs-up/down has the thumb clearly separated from the index MCP.
+        // In a fist the thumb may point upward, but usually rests across the curled fingers.
+        val thumbSeparation = kotlin.math.hypot(
+            image[4].x() - image[5].x(),
+            image[4].y() - image[5].y(),
+        ) / palmScale
+        val thumbAbducted = thumbSeparation > 0.65f
 
         val next = when {
             index && middle && ring && pinky && thumb -> Gesture.OPEN_PALM
-            !thumb && !index && !middle && !ring && !pinky -> Gesture.FIST
-            thumb && fingersCurled && thumbVertical > 0.22f -> Gesture.THUMBS_UP
-            thumb && fingersCurled && thumbVertical < -0.22f -> Gesture.THUMBS_DOWN
+            fingersCurled && (!thumb || !thumbAbducted) -> Gesture.FIST
+            thumb && fingersCurled && thumbAbducted && thumbVertical > 0.22f -> Gesture.THUMBS_UP
+            thumb && fingersCurled && thumbAbducted && thumbVertical < -0.22f -> Gesture.THUMBS_DOWN
             else -> Gesture.NONE
         }
 
