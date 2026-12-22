@@ -5,7 +5,7 @@ name: Build APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, test/hand-landmarks]
 
 jobs:
   build:
