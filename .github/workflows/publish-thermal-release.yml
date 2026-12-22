@@ -1,0 +1,59 @@
+name: Publish thermal APK release
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Commit, branch, or tag to build (defaults to the verified 30-second temperature polling commit)"
+        required: true
+        default: "38aae663023704bdffd82a93502b102cfaf3c5fd"
+        type: string
+      release_tag:
+        description: "New Git tag for this release"
+        required: true
+        default: "thermal-30s-v1.0.0"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK platform 37
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-37.0" > /dev/null || "$SDKM" --install "platforms;android-37"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Run unit tests
+        run: ./gradlew test --no-daemon
+
+      - name: Build release APK
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_REF: ${{ inputs.source_ref }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          APK=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)
+          test -n "$APK"
+          gh release create "$RELEASE_TAG" "$APK" \
+            --target "$SOURCE_REF" \
+            --title "Android Vision — Battery Temperature Polling" \
+            --notes "Build from commit $SOURCE_REF. Includes battery-temperature polling every 30 seconds. This release is the temperature-only build; hand-landmark experiments are not included."
