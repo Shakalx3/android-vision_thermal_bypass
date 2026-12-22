@@ -307,7 +307,7 @@ class CameraFeed(
     private fun assessFingerReliability(hand: List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>): BooleanArray {
         val points = FloatArray(42)
         for (i in 0 until 21) { points[i * 2] = hand[i].x(); points[i * 2 + 1] = hand[i].y() }
-        val palmScale = hypot(points[36] - points[0], points[37] - points[1]).coerceAtLeast(0.04f)
+        val palmScale = hypot(points[18] - points[0], points[19] - points[1]).coerceAtLeast(0.04f)
         val previous = previousFingerPoints
         val branches = arrayOf(intArrayOf(1,2,3,4), intArrayOf(5,6,7,8), intArrayOf(9,10,11,12),
             intArrayOf(13,14,15,16), intArrayOf(17,18,19,20))
@@ -350,7 +350,7 @@ class CameraFeed(
         val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style=Paint.Style.FILL }
         val colors=intArrayOf(Color.WHITE,Color.YELLOW,Color.CYAN,Color.GREEN,Color.MAGENTA)
         for ((a,b,finger) in HAND_CONNECTIONS) {
-            if (finger in 1..5 && !visible[finger-1]) continue
+            if ((finger in 1..4 && !visible[finger-1]) || (finger == 0 && a >= 17 && b >= 17 && !visible[4])) continue
             line.color=colors[finger]
             canvas.drawLine(points[a*2]*bitmap.width,points[a*2+1]*bitmap.height,
                 points[b*2]*bitmap.width,points[b*2+1]*bitmap.height,line)
@@ -363,8 +363,8 @@ class CameraFeed(
         }
         canvas.drawText(gesture,scale*0.035f,scale*0.075f,textPaint)
         for (i in 0 until 21) {
-            val finger=when(i) { in 1..4->1; in 5..8->2; in 9..12->3; in 13..16->4; else->0 }
-            if (finger in 1..4 && !visible[finger-1]) continue
+            val finger=when(i) { in 1..4->1; in 5..8->2; in 9..12->3; in 13..16->4; in 17..20->5; else->0 }
+            if (finger in 1..5 && !visible[finger-1]) continue
             dot.color=colors[finger]
             canvas.drawCircle(points[i*2]*bitmap.width,points[i*2+1]*bitmap.height,radius,dot)
         }
