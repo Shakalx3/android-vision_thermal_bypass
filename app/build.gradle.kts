@@ -17,8 +17,8 @@ android {
         applicationId = "dev.kurucan.vision"
         minSdk = 33 // Reliable virtual displays with shell privileges arrived in Android 13.
         targetSdk = 35
-        versionCode = 33
-        versionName = "1.32-finger-reliability"
+        versionCode = 34
+        versionName = "1.33-pinch-stability"
         // x86_64 is for emulator testing only; the release build ships just the phone ABI.
         ndk { abiFilters += listOf("arm64-v8a") }
     }
