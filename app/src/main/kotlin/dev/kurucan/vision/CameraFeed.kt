@@ -250,7 +250,7 @@ class CameraFeed(
         )
         val gap = distance(4, 8) / distance(0, 9).coerceAtLeast(0.01f)
         lastHand = SystemClock.uptimeMillis()
-        gestureLabel = gestureRecognizer.update(world).label
+        gestureLabel = gestureRecognizer.update(world, hand).label
         val tips = FloatArray(10)
         for ((i, joint) in TIPS.withIndex()) project(hand[joint].x(), hand[joint].y(), tips, i * 2)
         // Distance = real size / angular size; several palm edges together so it stays stable as the hand turns.
