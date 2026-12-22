@@ -56,6 +56,8 @@ class CameraFeed(
     private var small: Bitmap? = null
     private var lastDetect = 0L
     @Volatile private var lastHand = 0L
+    /** Latest detected landmarks, redrawn onto every camera frame to avoid flicker. */
+    @Volatile private var skeletonPoints: FloatArray? = null
     private var external: Bitmap? = null
     private var handsFailed = false
     private var statFrames = 0
@@ -149,6 +151,7 @@ class CameraFeed(
                 postTranslate(w / 2f, h / 2f)
             }
             Canvas(target).drawBitmap(source, m, null)
+            skeletonPoints?.let { drawHandSkeleton(target, it) }
         }
         source.recycle()
     }
@@ -230,6 +233,7 @@ class CameraFeed(
         val hand = result.landmarks().firstOrNull()
         val world = result.worldLandmarks().firstOrNull()
         if (hand == null || world == null) {
+            skeletonPoints = null
             stats(null)
             return pinch.lost()
         }
@@ -264,45 +268,47 @@ class CameraFeed(
         val palm = when (label) { "Left" -> turn; "Right" -> -turn; else -> 0f }
         lastPalm = palm
         stats(gap)
-        drawHandSkeleton(hand)
+        skeletonPoints = FloatArray(42).also { points ->
+            for (i in 0 until 21) {
+                points[i * 2] = hand[i].x()
+                points[i * 2 + 1] = hand[i].y()
+            }
+        }
         logLandmarks(hand, world)
         pinch.update(tips, gap, real / seen.coerceAtLeast(0.01f), palm)
     }
 
 
-    /** Draw the full MediaPipe 21-landmark hand skeleton over the live camera frame. */
-    private fun drawHandSkeleton(hand: List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>) {
-        synchronized(lock) {
-            val bitmap = frame ?: return
-            val canvas = Canvas(bitmap)
-            val scale = minOf(bitmap.width, bitmap.height).toFloat()
-            val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = (scale * 0.008f).coerceAtLeast(2f)
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
+    /** Draw the latest detected skeleton onto each fresh camera frame. */
+    private fun drawHandSkeleton(bitmap: Bitmap, points: FloatArray) {
+        val canvas = Canvas(bitmap)
+        val scale = minOf(bitmap.width, bitmap.height).toFloat()
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = (scale * 0.008f).coerceAtLeast(2f)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val colors = intArrayOf(Color.WHITE, Color.YELLOW, Color.CYAN, Color.GREEN, Color.MAGENTA)
+        for ((a, b, finger) in HAND_CONNECTIONS) {
+            line.color = colors[finger]
+            canvas.drawLine(
+                points[a * 2] * bitmap.width, points[a * 2 + 1] * bitmap.height,
+                points[b * 2] * bitmap.width, points[b * 2 + 1] * bitmap.height, line,
+            )
+        }
+        val radius = (scale * 0.012f).coerceAtLeast(3f)
+        for (i in 0 until 21) {
+            val finger = when (i) {
+                in 1..4 -> 1
+                in 5..8 -> 2
+                in 9..12 -> 3
+                in 13..16 -> 4
+                else -> 0
             }
-            val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-            val colors = intArrayOf(Color.WHITE, Color.YELLOW, Color.CYAN, Color.GREEN, Color.MAGENTA)
-            for ((a, b, finger) in HAND_CONNECTIONS) {
-                line.color = colors[finger]
-                canvas.drawLine(
-                    hand[a].x() * bitmap.width, hand[a].y() * bitmap.height,
-                    hand[b].x() * bitmap.width, hand[b].y() * bitmap.height, line,
-                )
-            }
-            val radius = (scale * 0.012f).coerceAtLeast(3f)
-            for (i in hand.indices) {
-                val finger = when (i) {
-                    in 1..4 -> 1
-                    in 5..8 -> 2
-                    in 9..12 -> 3
-                    in 13..16 -> 4
-                    else -> 0
-                }
-                dot.color = colors[finger]
-                canvas.drawCircle(hand[i].x() * bitmap.width, hand[i].y() * bitmap.height, radius, dot)
-            }
+            dot.color = colors[finger]
+            canvas.drawCircle(points[i * 2] * bitmap.width, points[i * 2 + 1] * bitmap.height, radius, dot)
         }
     }
 
