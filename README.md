@@ -96,3 +96,8 @@ This fork does not disable the phone’s hardware-level thermal protection. It r
 The change was tested in an approximately 20-minute session while the app reported a battery temperature of 41 °C and continued running. This is a limited functional test, not a guarantee for every phone or firmware.
 
 **Thermal behavior in this fork:** the app-level guard uses battery temperature only. Device firmware and Android may still enforce their own independent thermal protections.
+
+
+## Hand gesture diagnostic (v1.29)
+
+The `test/hand-gestures` branch adds a diagnostic label for five static hand poses: open palm, fist, index point, peace sign, and thumbs-up. Recognition is stabilized across four consecutive detections and does not issue commands or modify pinch handling.
