@@ -299,6 +299,31 @@ class CameraFeed(
 
     /** Draw the latest detected skeleton onto each fresh camera frame. */
     private fun drawHandSkeleton(bitmap: Bitmap, points: FloatArray, gesture: String) {
+        // Conservative, overlay-only occlusion heuristic. MediaPipe's current Tasks
+        // landmarks do not provide a dependable per-point visibility score.
+        // Hide a finger branch if it leaves the frame or collapses into the palm.
+        val visible = BooleanArray(5) { true }
+        val palmScale = hypot(points[18] - points[0], points[19] - points[1]).coerceAtLeast(1e-4f)
+        val fingerJoints = arrayOf(
+            intArrayOf(1, 2, 3, 4),
+            intArrayOf(5, 6, 7, 8),
+            intArrayOf(9, 10, 11, 12),
+            intArrayOf(13, 14, 15, 16),
+            intArrayOf(17, 18, 19, 20),
+        )
+        for (finger in fingerJoints.indices) {
+            val joints = fingerJoints[finger]
+            val inFrame = joints.all { joint ->
+                val x = points[joint * 2]
+                val y = points[joint * 2 + 1]
+                x.isFinite() && y.isFinite() && x >= 0f && x <= 1f && y >= 0f && y <= 1f
+            }
+            val span = hypot(
+                points[joints.last() * 2] - points[joints.first() * 2],
+                points[joints.last() * 2 + 1] - points[joints.first() * 2 + 1],
+            )
+            visible[finger] = inFrame && span >= palmScale * 0.12f
+        }
         val canvas = Canvas(bitmap)
         val scale = minOf(bitmap.width, bitmap.height).toFloat()
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -310,6 +335,7 @@ class CameraFeed(
         val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val colors = intArrayOf(Color.WHITE, Color.YELLOW, Color.CYAN, Color.GREEN, Color.MAGENTA)
         for ((a, b, finger) in HAND_CONNECTIONS) {
+            if (finger in 1..4 && !visible[finger - 1]) continue
             line.color = colors[finger]
             canvas.drawLine(
                 points[a * 2] * bitmap.width, points[a * 2 + 1] * bitmap.height,
@@ -333,6 +359,7 @@ class CameraFeed(
                 in 13..16 -> 4
                 else -> 0
             }
+            if (finger in 1..4 && !visible[finger - 1]) continue
             dot.color = colors[finger]
             canvas.drawCircle(points[i * 2] * bitmap.width, points[i * 2 + 1] * bitmap.height, radius, dot)
         }
