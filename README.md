@@ -65,7 +65,7 @@ Requirements: Android 13+, a phone with ARCore support, and any VR headset that 
 ## Limitations
 
 - Protected content (Netflix, most banking apps) shows up black in windows.
-- If the phone gets hot, the camera shuts off first, then VR closes itself (43 °C / 47 °C).
+- The app-level thermal guard in this fork uses battery temperature only; Android and device firmware may still enforce independent thermal protections. See “About this fork” above.
 - A phone camera isn't as sharp as a dedicated headset's sensors; expect some blur and color shifts near the edges.
 
 ## License
