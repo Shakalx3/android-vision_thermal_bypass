@@ -60,6 +60,9 @@ class CameraFeed(
     @Volatile private var skeletonPoints: FloatArray? = null
     // Worker-thread-only low-pass state for the visual skeleton (does not affect gesture input).
     private var filteredSkeleton: FloatArray? = null
+    private var previousFingerPoints: FloatArray? = null
+    private val fingerReliableFrames = IntArray(5)
+    @Volatile private var visibleFingers = BooleanArray(5)
     private val gestureRecognizer = HandGestureRecognizer()
     @Volatile private var gestureLabel = HandGestureRecognizer.Gesture.NONE.label
     private var external: Bitmap? = null
