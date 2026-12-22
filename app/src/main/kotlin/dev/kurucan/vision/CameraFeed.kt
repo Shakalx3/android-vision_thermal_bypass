@@ -60,6 +60,7 @@ class CameraFeed(
     private var statFrames = 0
     private var statHands = 0
     private var statSince = 0L
+    private var landmarkLogSince = 0L
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     fun configure(passthrough: Boolean, hands: Boolean) {
@@ -262,7 +263,19 @@ class CameraFeed(
         val palm = when (label) { "Left" -> turn; "Right" -> -turn; else -> 0f }
         lastPalm = palm
         stats(gap)
+        logLandmarks(hand, world)
         pinch.update(tips, gap, real / seen.coerceAtLeast(0.01f), palm)
+    }
+
+    /** Diagnostic build: log all 21 normalized image and world landmarks once per second. */
+    private fun logLandmarks(hand: List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>, world: List<com.google.mediapipe.tasks.components.containers.Landmark>) {
+        val now = SystemClock.uptimeMillis()
+        if (now - landmarkLogSince < 1000) return
+        landmarkLogSince = now
+        val imagePoints = hand.mapIndexed { i, p -> String.format(java.util.Locale.US, "%d:%.2f,%.2f,%.2f", i, p.x(), p.y(), p.z()) }.joinToString(" ")
+        val worldPoints = world.mapIndexed { i, p -> String.format(java.util.Locale.US, "%d:%.3f,%.3f,%.3f", i, p.x(), p.y(), p.z()) }.joinToString(" ")
+        Log.i("VisionHands", "image[$imagePoints]")
+        Log.i("VisionHands", "world[$worldPoints]")
     }
 
     /** Only numbers are logged, for tuning; images are never stored. */
