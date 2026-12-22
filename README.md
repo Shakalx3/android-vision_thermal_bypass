@@ -75,3 +75,24 @@ Licensed under the [GNU General Public License v3.0](LICENSE). You may use, modi
 ---
 
 <sub>Vision is an independent personal project. Its interface is inspired by the window layout of spatial computing headsets, but it is not affiliated with or endorsed by Apple Inc. or any other manufacturer. Apple and Vision Pro are trademarks of Apple Inc. ARCore and MediaPipe are products of Google LLC. Apps, logos and content visible in the demo belong to their respective owners. The Inter font is licensed under the SIL Open Font License (see `app/src/main/assets/Inter-OFL.txt`).</sub>
+
+
+## About this fork: battery-only thermal guard
+
+This fork changes Vision’s thermal handling for devices where Android’s system CPU/GPU thermal status causes the camera or VR session to shut down. The goal is to make the app’s thermal shutdown decisions depend on battery temperature only, rather than the aggregated CPU/GPU thermal status.
+
+Changes made:
+
+- Removed the `PowerManager` thermal-status listener and CPU/GPU thermal-status handling from `ThermalGuard`.
+- Kept battery temperature input from `ACTION_BATTERY_CHANGED` / `BatteryManager.EXTRA_TEMPERATURE`.
+- Kept the existing battery thresholds: **39 °C (WARM)**, **43 °C (HOT; camera disabled)** and **47 °C (CRITICAL; VR session closes)**.
+- Kept the **1.5 °C cooling hysteresis** to avoid rapid switching around thresholds.
+- Added a **30-second polling cycle** that re-reads Android’s sticky battery-status snapshot, in addition to processing battery-change broadcasts.
+
+**Polling note:** Android may return the same last-reported battery temperature during a poll. The 30-second cycle makes the app check the available value periodically; it does not force the hardware sensor or firmware to take a new measurement. Actual update frequency depends on the device and its Android implementation.
+
+This fork does not disable the phone’s hardware-level thermal protection. It removes the app’s use of system CPU/GPU thermal status as a reason to shut down the camera or VR session. Battery-temperature protection remains in place.
+
+The change was tested in an approximately 20-minute session while the app reported a battery temperature of 41 °C and continued running. This is a limited functional test, not a guarantee for every phone or firmware.
+
+**Thermal behavior in this fork:** the app-level guard uses battery temperature only. Device firmware and Android may still enforce their own independent thermal protections.
