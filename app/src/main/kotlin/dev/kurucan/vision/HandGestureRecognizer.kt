@@ -18,8 +18,8 @@ class HandGestureRecognizer {
     private var stable = Gesture.NONE
     private var frames = 0
 
-    fun update(world: List<Landmark>, image: List<NormalizedLandmark>): Gesture {
-        if (world.size < 21 || image.size < 21) return reset()
+    fun update(world: List<Landmark>, image: List<NormalizedLandmark>, reliable: BooleanArray): Gesture {
+        if (world.size < 21 || image.size < 21 || reliable.size < 5 || !reliable.all { it }) return reset()
 
         fun distance(a: Int, b: Int): Float {
             val x = world[a].x() - world[b].x()
