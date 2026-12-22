@@ -106,3 +106,20 @@ The `test/hand-gestures` branch recognizes four static poses: open palm, fist, t
 ## Hand skeleton occlusion (v1.31)
 
 The hand skeleton overlay now hides a finger branch when its landmarks leave the camera frame or the tracked MCP-to-tip span collapses into the palm. This is a conservative visual-only heuristic: it does not change raw MediaPipe landmarks, gesture recognition, or pinch detection. It does not claim to infer every in-frame self-occlusion.
+
+
+## Finger reliability v1.32
+
+The hand overlay and recognition pipeline now share a conservative per-finger reliability gate.
+A finger branch is rejected when its landmarks are non-finite or outside the image, its
+segments collapse or become implausibly long, or its coordinates jump abruptly between
+consecutive frames. A branch must pass two consecutive frames before it is trusted again.
+
+Static gesture classification is suspended while any finger branch is unreliable, rather
+than interpreting an occluded finger as curled. Pinch input is gated independently and
+continues to depend only on thumb and index reliability. Unreliable thumb/index frames are
+not sent to the pinch detector.
+
+This is a geometric/temporal heuristic, not true pixel-level occlusion detection. It may
+still miss plausible but hallucinated landmarks during self-occlusion; real-device testing
+is required before tuning thresholds further.
