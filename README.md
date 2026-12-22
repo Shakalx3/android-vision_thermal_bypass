@@ -43,7 +43,7 @@ If your hand isn't visible, the headset button or the volume keys work too: **vo
 ## How it works
 
 - **ARCore** scans the room: it provides head position (6 degrees of freedom), walls, floor and the camera image. That is what keeps windows fixed in the room while you walk around them.
-- **MediaPipe**'s hand tracking model returns 21 landmarks for the wrist, palm and all finger joints. Existing pointer control still uses the five fingertips and pinch; the `test/hand-landmarks` diagnostic build additionally logs all 21 image-space and world-space points once per second (`VisionHands` in Logcat).
+- **MediaPipe**'s hand tracking model returns 21 landmarks for the wrist, palm and all finger joints. Existing pointer control still uses the five fingertips and pinch; the `test/hand-landmarks` diagnostic build draws all 21 image landmarks and their finger/palm connections over the camera image in five colors. It also logs image-space and world-space coordinates once per second (`VisionHands` in Logcat).
 - **Shizuku** lets apps open on virtual displays and forwards touches to them. Vision only touches the displays it created itself; it never touches packages, files or system settings.
 - **OpenGL ES** renders a separate image for each eye and corrects for lens distortion.
 
