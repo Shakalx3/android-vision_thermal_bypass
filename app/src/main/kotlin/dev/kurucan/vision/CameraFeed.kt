@@ -58,6 +58,8 @@ class CameraFeed(
     @Volatile private var lastHand = 0L
     /** Latest detected landmarks, redrawn onto every camera frame to avoid flicker. */
     @Volatile private var skeletonPoints: FloatArray? = null
+    // Worker-thread-only low-pass state for the visual skeleton (does not affect gesture input).
+    private var filteredSkeleton: FloatArray? = null
     private var external: Bitmap? = null
     private var handsFailed = false
     private var statFrames = 0
@@ -234,6 +236,7 @@ class CameraFeed(
         val world = result.worldLandmarks().firstOrNull()
         if (hand == null || world == null) {
             skeletonPoints = null
+            filteredSkeleton = null
             stats(null)
             return pinch.lost()
         }
@@ -268,12 +271,23 @@ class CameraFeed(
         val palm = when (label) { "Left" -> turn; "Right" -> -turn; else -> 0f }
         lastPalm = palm
         stats(gap)
-        skeletonPoints = FloatArray(42).also { points ->
+        val raw = FloatArray(42).also { points ->
             for (i in 0 until 21) {
                 points[i * 2] = hand[i].x()
                 points[i * 2 + 1] = hand[i].y()
             }
         }
+        // Adaptive EMA: suppress small landmark noise, but follow deliberate fast movement.
+        val previous = filteredSkeleton
+        val filtered = FloatArray(42)
+        for (i in raw.indices) {
+            val old = previous?.get(i) ?: raw[i]
+            val delta = kotlin.math.abs(raw[i] - old)
+            val alpha = if (delta > 0.025f) 0.65f else 0.25f
+            filtered[i] = old + alpha * (raw[i] - old)
+        }
+        filteredSkeleton = filtered
+        skeletonPoints = filtered
         logLandmarks(hand, world)
         pinch.update(tips, gap, real / seen.coerceAtLeast(0.01f), palm)
     }
