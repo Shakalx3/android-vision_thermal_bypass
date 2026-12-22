@@ -301,8 +301,9 @@ class CameraFeed(
         filteredSkeleton = filtered
         skeletonPoints = filtered
         logLandmarks(hand, world)
+        // Unreliable landmarks are skipped, not treated as a lost hand. Calling lost()
+        // here can trigger onHandLost() after a few frames and disrupt the VR session.
         if (reliable[0] && reliable[1]) pinch.update(tips, gap, real / seen.coerceAtLeast(0.01f), palm)
-        else pinch.lost()
     }
 
 
