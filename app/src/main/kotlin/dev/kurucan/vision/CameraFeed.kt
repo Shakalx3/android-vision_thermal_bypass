@@ -60,6 +60,8 @@ class CameraFeed(
     @Volatile private var skeletonPoints: FloatArray? = null
     // Worker-thread-only low-pass state for the visual skeleton (does not affect gesture input).
     private var filteredSkeleton: FloatArray? = null
+    private val gestureRecognizer = HandGestureRecognizer()
+    @Volatile private var gestureLabel = HandGestureRecognizer.Gesture.NONE.label
     private var external: Bitmap? = null
     private var handsFailed = false
     private var statFrames = 0
@@ -153,7 +155,7 @@ class CameraFeed(
                 postTranslate(w / 2f, h / 2f)
             }
             Canvas(target).drawBitmap(source, m, null)
-            skeletonPoints?.let { drawHandSkeleton(target, it) }
+            skeletonPoints?.let { drawHandSkeleton(target, it, gestureLabel) }
         }
         source.recycle()
     }
@@ -237,6 +239,7 @@ class CameraFeed(
         if (hand == null || world == null) {
             skeletonPoints = null
             filteredSkeleton = null
+            gestureLabel = gestureRecognizer.reset().label
             stats(null)
             return pinch.lost()
         }
@@ -247,6 +250,7 @@ class CameraFeed(
         )
         val gap = distance(4, 8) / distance(0, 9).coerceAtLeast(0.01f)
         lastHand = SystemClock.uptimeMillis()
+        gestureLabel = gestureRecognizer.update(world).label
         val tips = FloatArray(10)
         for ((i, joint) in TIPS.withIndex()) project(hand[joint].x(), hand[joint].y(), tips, i * 2)
         // Distance = real size / angular size; several palm edges together so it stays stable as the hand turns.
@@ -294,7 +298,7 @@ class CameraFeed(
 
 
     /** Draw the latest detected skeleton onto each fresh camera frame. */
-    private fun drawHandSkeleton(bitmap: Bitmap, points: FloatArray) {
+    private fun drawHandSkeleton(bitmap: Bitmap, points: FloatArray, gesture: String) {
         val canvas = Canvas(bitmap)
         val scale = minOf(bitmap.width, bitmap.height).toFloat()
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -313,6 +317,14 @@ class CameraFeed(
             )
         }
         val radius = (scale * 0.012f).coerceAtLeast(3f)
+        val textSize = (scale * 0.045f).coerceAtLeast(18f)
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            this.textSize = textSize
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            setShadowLayer(4f, 1f, 1f, Color.BLACK)
+        }
+        canvas.drawText(gesture, scale * 0.035f, scale * 0.075f, textPaint)
         for (i in 0 until 21) {
             val finger = when (i) {
                 in 1..4 -> 1
