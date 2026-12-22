@@ -239,6 +239,9 @@ class CameraFeed(
         if (hand == null || world == null) {
             skeletonPoints = null
             filteredSkeleton = null
+            previousFingerPoints = null
+            fingerReliableFrames.fill(0)
+            visibleFingers = BooleanArray(5)
             gestureLabel = gestureRecognizer.reset().label
             stats(null)
             return pinch.lost()
@@ -250,7 +253,9 @@ class CameraFeed(
         )
         val gap = distance(4, 8) / distance(0, 9).coerceAtLeast(0.01f)
         lastHand = SystemClock.uptimeMillis()
-        gestureLabel = gestureRecognizer.update(world, hand).label
+        val reliable = assessFingerReliability(hand)
+        visibleFingers = reliable
+        gestureLabel = gestureRecognizer.update(world, hand, reliable).label
         val tips = FloatArray(10)
         for ((i, joint) in TIPS.withIndex()) project(hand[joint].x(), hand[joint].y(), tips, i * 2)
         // Distance = real size / angular size; several palm edges together so it stays stable as the hand turns.
@@ -293,75 +298,75 @@ class CameraFeed(
         filteredSkeleton = filtered
         skeletonPoints = filtered
         logLandmarks(hand, world)
-        pinch.update(tips, gap, real / seen.coerceAtLeast(0.01f), palm)
+        if (reliable[0] && reliable[1]) pinch.update(tips, gap, real / seen.coerceAtLeast(0.01f), palm)
+        else pinch.lost()
     }
 
 
-    /** Draw the latest detected skeleton onto each fresh camera frame. */
-    private fun drawHandSkeleton(bitmap: Bitmap, points: FloatArray, gesture: String) {
-        // Conservative, overlay-only occlusion heuristic. MediaPipe's current Tasks
-        // landmarks do not provide a dependable per-point visibility score.
-        // Hide a finger branch if it leaves the frame or collapses into the palm.
-        val visible = BooleanArray(5) { true }
-        val palmScale = hypot(points[18] - points[0], points[19] - points[1]).coerceAtLeast(1e-4f)
-        val fingerJoints = arrayOf(
-            intArrayOf(1, 2, 3, 4),
-            intArrayOf(5, 6, 7, 8),
-            intArrayOf(9, 10, 11, 12),
-            intArrayOf(13, 14, 15, 16),
-            intArrayOf(17, 18, 19, 20),
-        )
-        for (finger in fingerJoints.indices) {
-            val joints = fingerJoints[finger]
-            val inFrame = joints.all { joint ->
-                val x = points[joint * 2]
-                val y = points[joint * 2 + 1]
-                x.isFinite() && y.isFinite() && x >= 0f && x <= 1f && y >= 0f && y <= 1f
+    /** Reject malformed, collapsed, out-of-frame, or abruptly jumping finger chains. */
+    private fun assessFingerReliability(hand: List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>): BooleanArray {
+        val points = FloatArray(42)
+        for (i in 0 until 21) { points[i * 2] = hand[i].x(); points[i * 2 + 1] = hand[i].y() }
+        val palmScale = hypot(points[36] - points[0], points[37] - points[1]).coerceAtLeast(0.04f)
+        val previous = previousFingerPoints
+        val branches = arrayOf(intArrayOf(1,2,3,4), intArrayOf(5,6,7,8), intArrayOf(9,10,11,12),
+            intArrayOf(13,14,15,16), intArrayOf(17,18,19,20))
+        val reliable = BooleanArray(5)
+        for (f in 0..4) {
+            val joints = branches[f]
+            var valid = joints.all { j -> val x=points[j*2]; val y=points[j*2+1]
+                x.isFinite() && y.isFinite() && x in 0f..1f && y in 0f..1f }
+            var total = 0f
+            for (k in 1 until joints.size) {
+                val a=joints[k-1]; val b=joints[k]
+                val length=hypot(points[b*2]-points[a*2], points[b*2+1]-points[a*2+1])
+                total += length
+                if (length < palmScale*0.025f || length > palmScale*0.85f) valid=false
             }
-            val span = hypot(
-                points[joints.last() * 2] - points[joints.first() * 2],
-                points[joints.last() * 2 + 1] - points[joints.first() * 2 + 1],
-            )
-            visible[finger] = inFrame && span >= palmScale * 0.12f
+            val a=joints.first(); val b=joints.last()
+            val span=hypot(points[b*2]-points[a*2], points[b*2+1]-points[a*2+1])
+            if (span < palmScale*0.075f || total > palmScale*2.8f) valid=false
+            if (previous != null) {
+                var jump=0f
+                for (j in joints) jump=maxOf(jump,hypot(points[j*2]-previous[j*2],points[j*2+1]-previous[j*2+1]))
+                if (jump > palmScale*0.42f) valid=false
+            }
+            fingerReliableFrames[f] = if (valid) (fingerReliableFrames[f]+1).coerceAtMost(3) else 0
+            reliable[f] = fingerReliableFrames[f] >= 2
         }
+        previousFingerPoints=points
+        return reliable
+    }
+
+    /** Draw only branches that pass the same per-finger reliability gate as recognition. */
+    private fun drawHandSkeleton(bitmap: Bitmap, points: FloatArray, gesture: String) {
+        val visible = visibleFingers
         val canvas = Canvas(bitmap)
         val scale = minOf(bitmap.width, bitmap.height).toFloat()
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = (scale * 0.008f).coerceAtLeast(2f)
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
+            style=Paint.Style.STROKE; strokeWidth=(scale*0.008f).coerceAtLeast(2f)
+            strokeCap=Paint.Cap.ROUND; strokeJoin=Paint.Join.ROUND
         }
-        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        val colors = intArrayOf(Color.WHITE, Color.YELLOW, Color.CYAN, Color.GREEN, Color.MAGENTA)
-        for ((a, b, finger) in HAND_CONNECTIONS) {
-            if (finger in 1..4 && !visible[finger - 1]) continue
-            line.color = colors[finger]
-            canvas.drawLine(
-                points[a * 2] * bitmap.width, points[a * 2 + 1] * bitmap.height,
-                points[b * 2] * bitmap.width, points[b * 2 + 1] * bitmap.height, line,
-            )
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style=Paint.Style.FILL }
+        val colors=intArrayOf(Color.WHITE,Color.YELLOW,Color.CYAN,Color.GREEN,Color.MAGENTA)
+        for ((a,b,finger) in HAND_CONNECTIONS) {
+            if (finger in 1..5 && !visible[finger-1]) continue
+            line.color=colors[finger]
+            canvas.drawLine(points[a*2]*bitmap.width,points[a*2+1]*bitmap.height,
+                points[b*2]*bitmap.width,points[b*2+1]*bitmap.height,line)
         }
-        val radius = (scale * 0.012f).coerceAtLeast(3f)
-        val textSize = (scale * 0.045f).coerceAtLeast(18f)
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            this.textSize = textSize
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-            setShadowLayer(4f, 1f, 1f, Color.BLACK)
+        val radius=(scale*0.012f).coerceAtLeast(3f)
+        val textPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color=Color.WHITE; textSize=(scale*0.045f).coerceAtLeast(18f)
+            typeface=android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.BOLD)
+            setShadowLayer(4f,1f,1f,Color.BLACK)
         }
-        canvas.drawText(gesture, scale * 0.035f, scale * 0.075f, textPaint)
+        canvas.drawText(gesture,scale*0.035f,scale*0.075f,textPaint)
         for (i in 0 until 21) {
-            val finger = when (i) {
-                in 1..4 -> 1
-                in 5..8 -> 2
-                in 9..12 -> 3
-                in 13..16 -> 4
-                else -> 0
-            }
-            if (finger in 1..4 && !visible[finger - 1]) continue
-            dot.color = colors[finger]
-            canvas.drawCircle(points[i * 2] * bitmap.width, points[i * 2 + 1] * bitmap.height, radius, dot)
+            val finger=when(i) { in 1..4->1; in 5..8->2; in 9..12->3; in 13..16->4; else->0 }
+            if (finger in 1..4 && !visible[finger-1]) continue
+            dot.color=colors[finger]
+            canvas.drawCircle(points[i*2]*bitmap.width,points[i*2+1]*bitmap.height,radius,dot)
         }
     }
 
