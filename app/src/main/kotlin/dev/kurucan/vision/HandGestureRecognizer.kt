@@ -1,6 +1,7 @@
 package dev.kurucan.vision
 
 import com.google.mediapipe.tasks.components.containers.Landmark
+import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
 import kotlin.math.sqrt
 
 /** Diagnostic-only classifier. It does not feed PinchDetector or application controls. */
@@ -9,34 +10,32 @@ class HandGestureRecognizer {
         NONE("Жест не распознан"),
         OPEN_PALM("Открытая ладонь"),
         FIST("Кулак"),
-        POINT("Указательный палец"),
-        PEACE("Два пальца"),
         THUMBS_UP("Большой палец вверх"),
+        THUMBS_DOWN("Большой палец вниз"),
     }
 
     private var candidate = Gesture.NONE
     private var stable = Gesture.NONE
     private var frames = 0
 
-    fun update(points: List<Landmark>): Gesture {
-        if (points.size < 21) return reset()
+    fun update(world: List<Landmark>, image: List<NormalizedLandmark>): Gesture {
+        if (world.size < 21 || image.size < 21) return reset()
 
         fun distance(a: Int, b: Int): Float {
-            val x = points[a].x() - points[b].x()
-            val y = points[a].y() - points[b].y()
-            val z = points[a].z() - points[b].z()
+            val x = world[a].x() - world[b].x()
+            val y = world[a].y() - world[b].y()
+            val z = world[a].z() - world[b].z()
             return sqrt(x * x + y * y + z * z)
         }
 
-        // A straight finger forms an angle close to 180 degrees at its PIP joint.
-        // This is more reliable than comparing two distances to the wrist.
+        // Keep only the three poses already confirmed to work reliably.
         fun straight(mcp: Int, pip: Int, tip: Int): Boolean {
-            val ax = points[mcp].x() - points[pip].x()
-            val ay = points[mcp].y() - points[pip].y()
-            val az = points[mcp].z() - points[pip].z()
-            val bx = points[tip].x() - points[pip].x()
-            val by = points[tip].y() - points[pip].y()
-            val bz = points[tip].z() - points[pip].z()
+            val ax = world[mcp].x() - world[pip].x()
+            val ay = world[mcp].y() - world[pip].y()
+            val az = world[mcp].z() - world[pip].z()
+            val bx = world[tip].x() - world[pip].x()
+            val by = world[tip].y() - world[pip].y()
+            val bz = world[tip].z() - world[pip].z()
             val dot = ax * bx + ay * by + az * bz
             val lengths = sqrt(ax * ax + ay * ay + az * az) *
                 sqrt(bx * bx + by * by + bz * bz)
@@ -50,12 +49,19 @@ class HandGestureRecognizer {
         val ring = straight(13, 14, 16)
         val pinky = straight(17, 18, 20)
 
+        val fingersCurled = !index && !middle && !ring && !pinky
+        val palmScale = kotlin.math.hypot(
+            image[9].x() - image[0].x(),
+            image[9].y() - image[0].y(),
+        ).coerceAtLeast(1e-4f)
+        // Image Y grows downward: a thumb tip above its base is thumbs-up.
+        val thumbVertical = (image[2].y() - image[4].y()) / palmScale
+
         val next = when {
             index && middle && ring && pinky && thumb -> Gesture.OPEN_PALM
-            !index && !middle && !ring && !pinky && !thumb -> Gesture.FIST
-            index && !middle && !ring && !pinky && !thumb -> Gesture.POINT
-            index && middle && !ring && !pinky && !thumb -> Gesture.PEACE
-            thumb && !index && !middle && !ring && !pinky -> Gesture.THUMBS_UP
+            !thumb && !index && !middle && !ring && !pinky -> Gesture.FIST
+            thumb && fingersCurled && thumbVertical > 0.22f -> Gesture.THUMBS_UP
+            thumb && fingersCurled && thumbVertical < -0.22f -> Gesture.THUMBS_DOWN
             else -> Gesture.NONE
         }
 
