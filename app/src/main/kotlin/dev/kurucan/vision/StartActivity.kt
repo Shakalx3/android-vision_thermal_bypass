@@ -15,6 +15,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -129,6 +130,26 @@ class StartActivity : ComponentActivity() {
                     flashlightPermission.launch(Manifest.permission.CAMERA)
                 else prefs.flashlight = enabled
             })
+            val strengthLabel = label("Brightness: ${prefs.flashlightStrengthPercent}%", 14f, 500, 0.85f).apply {
+                setPadding(0, dp(8), 0, 0)
+            }
+            addView(strengthLabel)
+            addView(SeekBar(this@StartActivity).apply {
+                max = 100
+                progress = prefs.flashlightStrengthPercent
+                contentDescription = "Flashlight brightness"
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        if (!fromUser) return
+                        val value = progress.coerceAtLeast(1)
+                        prefs.flashlightStrengthPercent = value
+                        strengthLabel.text = "Brightness: $value%"
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+                })
+            })
+            addView(label("Brightness control depends on hardware support; unsupported devices keep their default level.", 12f, 400, 0.7f))
         }
 
         card {
