@@ -46,6 +46,9 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private var statFrames = 0
     private var statWorst = 0f
     private var statSince = 0L
+    private val performance = PerformanceMonitor()
+    private var hudFrames = 0
+    private var hudSince = 0L
     /** Restart times when ARCore stalls; if it happens often, fall back to simple mode. */
     private val roomRestarts = ArrayDeque<Long>()
     /** There is one camera: CameraX must wait while room scanning is starting. */
@@ -129,6 +132,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             }
         }
         io.scheduleWithFixedDelay(::watchWindows, 1, 1, TimeUnit.SECONDS)
+        io.scheduleWithFixedDelay({ performance.sample() }, 0, 1, TimeUnit.SECONDS)
     }
 
     override fun onStart() {
@@ -448,6 +452,14 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         lastFrame = now
         statFrames++
         statWorst = max(statWorst, dt)
+        hudFrames++
+        if (hudSince == 0L) hudSince = now
+        if (now - hudSince >= 1_000_000_000L) {
+            val fps = (hudFrames * 1_000_000_000L / (now - hudSince)).toInt()
+            s.setTelemetry(fps, performance.cpuPercent, performance.gpuPercent)
+            hudFrames = 0
+            hudSince = now
+        }
         if (now - statSince > 2_000_000_000L) {
             android.util.Log.i("Vision", "frame: ${statFrames * 1_000_000_000L / (now - statSince)}/s worst=${(statWorst * 1000).toInt()}ms heat=$level")
             statFrames = 0
