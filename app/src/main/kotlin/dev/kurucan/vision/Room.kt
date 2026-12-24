@@ -1,6 +1,9 @@
 package dev.kurucan.vision
 
 import android.content.Context
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.os.Build
 import android.opengl.Matrix
 import android.util.Log
 import com.google.ar.core.ArCoreApk
@@ -33,6 +36,7 @@ class Room(private val context: Context) {
 
     private var session: Session? = null
     @Volatile private var flashlightEnabled = false
+    @Volatile private var flashlightStrengthPercent = 100
     @Volatile private var running = false
     val active get() = running
 
@@ -107,6 +111,34 @@ class Room(private val context: Context) {
         }
     }
 
+    /** Set requested torch level as a percentage; applied after ARCore starts the camera. */
+    fun setFlashlightStrength(percent: Int) {
+        flashlightStrengthPercent = percent.coerceIn(1, 100)
+        if (running && flashlightEnabled) applyFlashlightStrength()
+    }
+
+    /** Android 13+ can adjust torch strength independently of ARCore flash ON/OFF mode. */
+    private fun applyFlashlightStrength() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val s = session ?: return
+        try {
+            val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val cameraId = s.cameraConfig.cameraId
+            val characteristics = cameraManager.getCameraCharacteristics(cameraId)
+            val maxLevel = characteristics.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1
+            if (maxLevel <= 1) {
+                Log.i(TAG, "torch strength control unsupported; using camera default")
+                return
+            }
+            val level = (1 + ((flashlightStrengthPercent - 1) * (maxLevel - 1) / 99f)).toInt().coerceIn(1, maxLevel)
+            cameraManager.turnOnTorchWithStrengthLevel(cameraId, level)
+            Log.i(TAG, "torch strength requested: $level/$maxLevel (${flashlightStrengthPercent}%)")
+        } catch (e: Exception) {
+            // Keep the ARCore torch enabled at its default strength if the camera service rejects adjustment.
+            Log.w(TAG, "could not adjust torch strength; keeping ARCore default", e)
+        }
+    }
+
     /** Called in the background; false if unsupported. */
     fun open(): Boolean = try {
         if (ArCoreApk.getInstance().checkAvailability(context) != ArCoreApk.Availability.SUPPORTED_INSTALLED) {
@@ -147,6 +179,7 @@ class Room(private val context: Context) {
         return try {
             s.resume()
             running = true
+            if (flashlightEnabled) applyFlashlightStrength()
             lastFrameAt = android.os.SystemClock.uptimeMillis()
             // After a restart, allow some time to regain tracking.
             if (lastTrackedAt != 0L) lastTrackedAt = lastFrameAt + 2000L
