@@ -114,11 +114,12 @@ class Room(private val context: Context) {
     /** Set requested torch level as a percentage; applied after ARCore starts the camera. */
     fun setFlashlightStrength(percent: Int) {
         flashlightStrengthPercent = percent.coerceIn(1, 100)
-        if (running && flashlightEnabled) applyFlashlightStrength()
+        // The camera is already owned by ARCore while running; changing strength then returns CAMERA_IN_USE.
+        // The selected level is applied on the next resume, before ARCore opens the camera.
     }
 
-    /** Android 13+ can adjust torch strength independently of ARCore flash ON/OFF mode. */
-    private fun applyFlashlightStrength() {
+    /** Arm the torch level while ARCore is paused and does not own the camera. */
+    private fun prepareFlashlightStrength() {
         if (Build.VERSION.SDK_INT < 33) return
         val s = session ?: return
         try {
@@ -132,7 +133,8 @@ class Room(private val context: Context) {
             }
             val level = (1 + ((flashlightStrengthPercent - 1) * (maxLevel - 1) / 99f)).toInt().coerceIn(1, maxLevel)
             cameraManager.turnOnTorchWithStrengthLevel(cameraId, level)
-            Log.i(TAG, "torch strength requested: $level/$maxLevel (${flashlightStrengthPercent}%)")
+            val actual = cameraManager.getTorchStrengthLevel(cameraId)
+            Log.i(TAG, "torch strength pre-armed: requested=$level/$maxLevel actual=$actual (${flashlightStrengthPercent}%)")
         } catch (e: Exception) {
             // Keep the ARCore torch enabled at its default strength if the camera service rejects adjustment.
             Log.w(TAG, "could not adjust torch strength; keeping ARCore default", e)
@@ -177,9 +179,17 @@ class Room(private val context: Context) {
         val s = session ?: return false
         if (running) return true
         return try {
+            // CameraManager strength control requires the camera to be free. Set it before ARCore resumes.
+            if (flashlightEnabled) prepareFlashlightStrength()
             s.resume()
             running = true
-            if (flashlightEnabled) applyFlashlightStrength()
+            if (flashlightEnabled && Build.VERSION.SDK_INT >= 33) {
+                runCatching {
+                    val cameraId = s.cameraConfig.cameraId
+                    val actual = (context.getSystemService(Context.CAMERA_SERVICE) as CameraManager).getTorchStrengthLevel(cameraId)
+                    Log.i(TAG, "torch strength after ARCore resume: $actual")
+                }.onFailure { Log.w(TAG, "could not read torch strength after ARCore resume", it) }
+            }
             lastFrameAt = android.os.SystemClock.uptimeMillis()
             // After a restart, allow some time to regain tracking.
             if (lastTrackedAt != 0L) lastTrackedAt = lastFrameAt + 2000L
