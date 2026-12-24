@@ -32,6 +32,7 @@ class Room(private val context: Context) {
     class WallHit(val distance: Float, val normal: FloatArray, val vertical: Boolean)
 
     private var session: Session? = null
+    @Volatile private var flashlightEnabled = false
     @Volatile private var running = false
     val active get() = running
 
@@ -92,6 +93,20 @@ class Room(private val context: Context) {
     private val pose = FloatArray(16)
     private val scenePose = FloatArray(16)
 
+    /** Configure the torch through ARCore; CameraManager cannot control a camera owned by ARCore. */
+    fun setFlashlight(enabled: Boolean) {
+        flashlightEnabled = enabled
+        val s = session ?: return
+        try {
+            s.configure(s.config.apply {
+                flashMode = if (enabled) Config.FlashMode.TORCH else Config.FlashMode.OFF
+            })
+            Log.i(TAG, "ARCore flashlight ${if (enabled) "on" else "off"}")
+        } catch (e: Exception) {
+            Log.w(TAG, "could not configure ARCore flashlight", e)
+        }
+    }
+
     /** Called in the background; false if unsupported. */
     fun open(): Boolean = try {
         if (ArCoreApk.getInstance().checkAvailability(context) != ArCoreApk.Availability.SUPPORTED_INSTALLED) {
@@ -115,6 +130,7 @@ class Room(private val context: Context) {
                     planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
                     lightEstimationMode = Config.LightEstimationMode.DISABLED
                     focusMode = Config.FocusMode.AUTO
+                    flashMode = if (flashlightEnabled) Config.FlashMode.TORCH else Config.FlashMode.OFF
                 },
             )
             session = s
