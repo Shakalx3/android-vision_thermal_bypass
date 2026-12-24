@@ -2,8 +2,6 @@ package dev.kurucan.vision
 
 import android.content.ComponentName
 import android.content.Intent
-import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraManager
 import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.opengl.GLES30.*
@@ -53,7 +51,6 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     /** There is one camera: CameraX must wait while room scanning is starting. */
     private var roomPending = false
     private var started = false
-    private var torchCameraId: String? = null
     @Volatile private var scanWanted = true
     private val io = Executors.newSingleThreadScheduledExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -92,7 +89,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             }
         }
         shell.bind()
-        room = Room(this)
+        room = Room(this).apply { setFlashlight(prefs.flashlight) }
         // Fixed 60 Hz (lower frame rate rather than resolution: less heat), not lowered when hot. Only this window's preference; system settings are untouched.
         window.attributes = window.attributes.apply { preferredRefreshRate = 60f }
         thermal = ThermalGuard(this, ::onHeat)
@@ -140,7 +137,6 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         head.start()
         thermal.start()
         view.onResume()
-        setSessionFlashlight(true)
         applyCamera()
         // Reattach app displays that were stopped while in the background.
         post { s -> s.openWindows().forEach { w -> shell.call { it.setSurface(w.displayId, w.surface) } } }
@@ -150,7 +146,6 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         // Nothing runs in the background: sensors, camera, GPU and virtual displays stop.
         post { s -> s.openWindows().forEach { w -> shell.call { it.setSurface(w.displayId, null) } } }
         view.queueEvent(::stopDemo) // finalize the file cleanly (before GL stops)
-        setSessionFlashlight(false)
         camera.configure(passthrough = false, hands = false)
         head.stop()
         thermal.stop()
@@ -203,39 +198,6 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
 
     private fun cameraAllowed() =
         checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
-
-    /** The setting is selected on the start screen; the LED is active only while this activity is started. */
-    private fun setSessionFlashlight(enabled: Boolean) {
-        if (enabled && !prefs.flashlight) return
-        val manager = getSystemService(CameraManager::class.java)
-        try {
-            if (enabled) {
-                if (!cameraAllowed()) {
-                    Toast.makeText(this, "Flashlight needs camera permission", Toast.LENGTH_SHORT).show()
-                    return
-                }
-                val id = manager.cameraIdList.firstOrNull { cameraId ->
-                    val c = manager.getCameraCharacteristics(cameraId)
-                    c.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK &&
-                        c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-                }
-                if (id == null) {
-                    Toast.makeText(this, "No rear camera flashlight is available", Toast.LENGTH_SHORT).show()
-                    return
-                }
-                manager.setTorchMode(id, true)
-                torchCameraId = id
-            } else {
-                val id = torchCameraId ?: return
-                manager.setTorchMode(id, false)
-                torchCameraId = null
-            }
-        } catch (e: Exception) {
-            Log.w("Vision", "flashlight operation failed", e)
-            if (enabled) Toast.makeText(this, "Couldn't turn on flashlight while the camera is in use", Toast.LENGTH_LONG).show()
-            torchCameraId = null
-        }
-    }
 
     private fun applyCamera() {
         // onSurfaceCreated calls this again once the scene is ready.
