@@ -55,6 +55,7 @@ class Scene(
     private val status = Panel(pitch = 19.5f, dist = 2f)
     private val toast = Panel(pitch = -17f, dist = 1.5f)
     private val scan = Panel(pitch = -11f, dist = 1.6f)
+    private val telemetry = Panel(yaw = 31f, pitch = 20f, dist = 2.0f).apply { visible = true }
     /** Small menu that opens above the hand when the palm faces the user. */
     private val wrist = Panel(dist = 1.2f)
     private var wristUntil = 0L
@@ -137,6 +138,15 @@ class Scene(
     }
 
     // ---------------------------------------------------------------- UI construction
+
+    fun setTelemetry(fps: Int, cpu: Int?, gpu: Int?) {
+        telemetry.rebuild {
+            label(telemetry, "FPS  $fps", 0f, 0.075f, 0.052f, 650, 8f)
+            label(telemetry, "CPU  ${cpu?.let { "$it%" } ?: "N/A"}", 0f, 0f, 0.052f, 650, 8f)
+            label(telemetry, "GPU  ${gpu?.let { "$it%" } ?: "N/A"}", 0f, -0.075f, 0.052f, 650, 8f)
+        }
+        telemetry.visible = true
+    }
 
     fun setApps(list: List<AppEntry>) {
         apps = list
@@ -968,6 +978,7 @@ class Scene(
     }
 
     private fun panels(): List<Panel> = buildList {
+        add(telemetry)
         if (wrist.alpha > 0.01f) add(wrist)
         if (toast.alpha > 0.01f) add(toast)
         if (status.alpha > 0.01f) add(status)
@@ -1047,7 +1058,7 @@ class Scene(
             if (hit?.panel === wrist) wristUntil = maxOf(wristUntil, now + 2000)
             if (now > wristUntil || scanning) wrist.visible = false
         }
-        for (p in listOf(home, tabs, status, toast, scan, wrist)) p.update(ease, eye)
+        for (p in listOf(home, tabs, status, toast, scan, wrist, telemetry)) p.update(ease, eye)
         for (w in windows) {
             w.panel.visible = !homeVisible && !scanning && (cinema == null || cinema === w)
             w.panel.update(if (isDown && pressed?.panel === w.panel) 1f - exp(-dt * 16f) else ease, eye)
