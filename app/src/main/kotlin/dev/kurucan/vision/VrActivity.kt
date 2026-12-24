@@ -89,7 +89,10 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             }
         }
         shell.bind()
-        room = Room(this).apply { setFlashlight(prefs.flashlight) }
+        room = Room(this).apply {
+            setFlashlight(prefs.flashlight)
+            setFlashlightStrength(prefs.flashlightStrengthPercent)
+        }
         // Fixed 60 Hz (lower frame rate rather than resolution: less heat), not lowered when hot. Only this window's preference; system settings are untouched.
         window.attributes = window.attributes.apply { preferredRefreshRate = 60f }
         thermal = ThermalGuard(this, ::onHeat)
