@@ -2,6 +2,9 @@ package dev.kurucan.vision
 
 import android.Manifest
 import android.content.Intent
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.os.Build
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -153,6 +156,21 @@ class StartActivity : ComponentActivity() {
         }
 
         card {
+            addView(label("Camera flash diagnostics", 18f, 650))
+            addView(label("Reads camera hardware capabilities only. It does not open the camera or change the flashlight.", 14f, 400, 0.8f).apply {
+                setPadding(0, dp(6), 0, dp(8))
+            })
+            val diagnosticText = label(cameraFlashDiagnostics(), 12f, 400, 0.9f).apply {
+                setTextIsSelectable(true)
+                setPadding(0, dp(4), 0, dp(8))
+            }
+            addView(diagnosticText)
+            addView(button("Refresh camera data", false) {
+                diagnosticText.text = cameraFlashDiagnostics()
+            })
+        }
+
+        card {
             addView(label("Demo video", 18f, 650))
             addView(label(
                 "When on, the headset view is recorded as a flat, sharp 1080p video for the whole VR session (no audio). " +
@@ -168,6 +186,34 @@ class StartActivity : ComponentActivity() {
             gravity = Gravity.CENTER
             setPadding(0, dp(16), 0, 0)
         })
+    }
+
+    /** Read static Camera2 metadata without opening or taking control of any camera. */
+    private fun cameraFlashDiagnostics(): String = try {
+        val manager = getSystemService(CAMERA_SERVICE) as CameraManager
+        manager.cameraIdList.joinToString(separator = "\n\n") { id ->
+            val c = manager.getCameraCharacteristics(id)
+            val facing = when (c.get(CameraCharacteristics.LENS_FACING)) {
+                CameraCharacteristics.LENS_FACING_BACK -> "BACK"
+                CameraCharacteristics.LENS_FACING_FRONT -> "FRONT"
+                CameraCharacteristics.LENS_FACING_EXTERNAL -> "EXTERNAL"
+                else -> "UNKNOWN"
+            }
+            val flash = c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE)
+            val legacyMax = c.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL)
+            val legacyDefault = c.get(CameraCharacteristics.FLASH_INFO_STRENGTH_DEFAULT_LEVEL)
+            val torchMax = if (Build.VERSION.SDK_INT >= 35)
+                c.get(CameraCharacteristics.FLASH_TORCH_STRENGTH_MAX_LEVEL) else null
+            val torchDefault = if (Build.VERSION.SDK_INT >= 35)
+                c.get(CameraCharacteristics.FLASH_TORCH_STRENGTH_DEFAULT_LEVEL) else null
+            val hardware = c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)
+            "Camera ID: $id\nFacing: $facing\nFlash available: $flash\n" +
+                "Legacy strength max/default: $legacyMax / $legacyDefault\n" +
+                "TORCH strength max/default (API 35): $torchMax / $torchDefault\n" +
+                "Hardware level: $hardware"
+        }.ifBlank { "No cameras reported by Camera2." }
+    } catch (e: Exception) {
+        "Camera2 query failed: ${e.javaClass.simpleName}: ${e.message}"
     }
 
     private fun enter(stereo: Boolean) {
