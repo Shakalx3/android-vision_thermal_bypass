@@ -1,6 +1,9 @@
 package dev.kurucan.vision
 
 import android.content.Context
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.os.Build
 import android.opengl.Matrix
 import android.util.Log
 import com.google.ar.core.ArCoreApk
@@ -113,6 +116,26 @@ class Room(private val context: Context) {
             Log.w(TAG, "ARCore unavailable: ${ArCoreApk.getInstance().checkAvailability(context)}")
             false
         } else {
+            // Diagnostic only: check whether this device exposes adjustable torch power.
+            // ARCore still owns the active camera; this does not change torch behavior.
+            if (Build.VERSION.SDK_INT >= 35) {
+                try {
+                    val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+                    for (id in manager.cameraIdList) {
+                        val chars = manager.getCameraCharacteristics(id)
+                        if (chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK &&
+                            chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true) {
+                            val maxLevel = chars.get(CameraCharacteristics.FLASH_TORCH_STRENGTH_MAX_LEVEL)
+                            val defaultLevel = chars.get(CameraCharacteristics.FLASH_TORCH_STRENGTH_DEFAULT_LEVEL)
+                            Log.i(TAG, "Camera2 torch strength capability: camera=$id max=$maxLevel default=$defaultLevel")
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "could not read Camera2 torch strength capability", e)
+                }
+            } else {
+                Log.i(TAG, "Camera2 torch strength control requires Android 15/API 35 or newer")
+            }
             val s = Session(context)
             val configs = s.getSupportedCameraConfigs(CameraConfigFilter(s).setFacingDirection(CameraConfig.FacingDirection.BACK))
             // Small CPU image for hand tracking, the widest and sharpest texture for the real world.
