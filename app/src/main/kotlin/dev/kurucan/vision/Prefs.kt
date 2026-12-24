@@ -13,6 +13,8 @@ class Prefs(context: Context) {
     var hands by bool("hands", false)
     /** Turn on the rear LED while a VR session is active. */
     var flashlight by bool("flashlight", false)
+    /** Requested torch strength as a percentage of the camera-supported range. */
+    var flashlightStrengthPercent by int("flashlightStrengthPercent", 100, 1..100)
     /** Scan the room on entry so windows stay fixed in the room. */
     var room by bool("room", true)
     /** On: the pointer follows the hand. Off: the gazed point is selected and the hand only clicks. */
