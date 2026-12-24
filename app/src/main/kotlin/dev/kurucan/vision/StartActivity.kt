@@ -46,6 +46,11 @@ class StartActivity : ComponentActivity() {
         if (!granted) Toast.makeText(this, "Hand tracking doesn't work without camera permission", Toast.LENGTH_SHORT).show()
         render()
     }
+    private val flashlightPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        prefs.flashlight = granted
+        if (!granted) Toast.makeText(this, "Flashlight needs camera permission", Toast.LENGTH_SHORT).show()
+        render()
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -112,6 +117,18 @@ class StartActivity : ComponentActivity() {
             addView(label("Room", 18f, 650))
             addView(label("The room is scanned on entry so you can pin windows to walls or push them far away. Camera images never leave the phone.", 15f, 400, 0.8f).apply { setPadding(0, dp(6), 0, dp(6)) })
             addView(toggle("Scan the room on entry", prefs.room) { prefs.room = it })
+        }
+
+        card {
+            addView(label("Flashlight", 18f, 650))
+            addView(label("Turn on the rear LED for the duration of the VR session.", 15f, 400, 0.8f).apply {
+                setPadding(0, dp(6), 0, dp(6))
+            })
+            addView(toggle("Flashlight during VR session", prefs.flashlight) { enabled ->
+                if (enabled && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
+                    flashlightPermission.launch(Manifest.permission.CAMERA)
+                else prefs.flashlight = enabled
+            })
         }
 
         card {
