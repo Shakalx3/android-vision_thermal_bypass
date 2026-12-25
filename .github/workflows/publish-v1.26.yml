@@ -1,0 +1,63 @@
+name: Publish Android Vision 1.26
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish Android Vision 1.26
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the frozen 1.26 source
+        uses: actions/checkout@v4
+        with:
+          ref: c2b404ef8482ee2f301b98b40c849d879f35a357
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK platform 37
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-37.0" > /dev/null || "$SDKM" --install "platforms;android-37"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run unit tests
+        run: ./gradlew test --no-daemon
+
+      - name: Build release APK
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: c2b404ef8482ee2f301b98b40c849d879f35a357
+        run: |
+          APK=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)
+          test -n "$APK"
+          gh release create "v1.26" "$APK" \
+            --target "$SOURCE_SHA" \
+            --title "Android Vision 1.26 — фонарик через ARCore" \
+            --notes "## Android Vision 1.26 (versionCode 27)
+
+          Стабильная контрольная версия приложения.
+
+          ### Что входит
+          - Управление фонариком через ARCore Session с режимом TORCH.
+          - Фонарик включается средствами ARCore, без прямого вызова CameraManager для камеры, которой управляет ARCore.
+          - Сборка выпускается из зафиксированного коммита `$SOURCE_SHA`.
+
+          ### Что делает этот workflow
+          Запускает unit-тесты, собирает release APK и публикует его в GitHub Releases как `v1.26`, прикрепляя APK к релизу.
+
+          Экспериментальный VR performance overlay и последующие эксперименты в эту сборку не входят."
