@@ -139,11 +139,16 @@ class Scene(
 
     // ---------------------------------------------------------------- UI construction
 
-    fun setTelemetry(fps: Int, cpu: Int?, gpu: Int?) {
+    fun setTelemetry(fps: Int, cpu: Int?, gpu: Int?, gpuStatus: String, gpuIntervalMs: Long?) {
+        val gpuText = if (gpu != null) {
+            "GPU  $gpu% · ${gpuIntervalMs ?: 0}ms"
+        } else {
+            "GPU  N/A · $gpuStatus"
+        }
         telemetry.rebuild {
             label(telemetry, "FPS  $fps", 0f, 0.075f, 0.052f, 650, 8f)
             label(telemetry, "CPU  ${cpu?.let { "$it%" } ?: "N/A"}", 0f, 0f, 0.052f, 650, 8f)
-            label(telemetry, "GPU  ${gpu?.let { "$it%" } ?: "N/A"}", 0f, -0.075f, 0.052f, 650, 8f)
+            label(telemetry, gpuText, 0f, -0.075f, 0.052f, 650, 8f)
         }
         telemetry.visible = true
     }
