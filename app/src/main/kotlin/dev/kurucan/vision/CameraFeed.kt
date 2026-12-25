@@ -155,7 +155,7 @@ class CameraFeed(
     private fun due(): Boolean {
         val now = SystemClock.uptimeMillis()
         val idle = now - lastHand
-        return now - lastDetect >= if (idle < 1500) 30 else if (idle < 4000) 60 else 140
+        return now - lastDetect >= if (idle < 1500) 67 else if (idle < 4000) 67 else 140
     }
 
     private var handPixels: java.nio.ByteBuffer? = null
