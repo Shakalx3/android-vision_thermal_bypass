@@ -151,7 +151,7 @@ class CameraFeed(
         source.recycle()
     }
 
-    /** Check often while a hand is visible and rarely once it has been gone a while: no wasted heat with the hand down. */
+    /** Limit active detection to ~15 Hz; back off further after the hand disappears to reduce heat. */
     private fun due(): Boolean {
         val now = SystemClock.uptimeMillis()
         val idle = now - lastHand
