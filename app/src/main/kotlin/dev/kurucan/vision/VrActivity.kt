@@ -456,7 +456,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         if (hudSince == 0L) hudSince = now
         if (now - hudSince >= 1_000_000_000L) {
             val fps = (hudFrames * 1_000_000_000L / (now - hudSince)).toInt()
-            s.setTelemetry(fps, performance.cpuPercent, performance.gpuPercent)
+            s.setTelemetry(fps, performance.cpuPercent, performance.gpuPercent, performance.gpuStatus, performance.gpuIntervalMs)
             hudFrames = 0
             hudSince = now
         }
